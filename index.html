@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Team Games — جمّع لاعيبتك</title>
+<title>Skwad — جمّع لاعيبتك</title>
 <meta name="theme-color" content="#0b0f14">
-<link rel="manifest" href='data:application/manifest+json,{"name":"Team Games","short_name":"Team Games","start_url":"./","display":"standalone","background_color":"%230b0f14","theme_color":"%230b0f14","icons":[{"src":"data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxOTIgMTkyIj48cmVjdCB3aWR0aD0iMTkyIiBoZWlnaHQ9IjE5MiIgcng9IjM4IiBmaWxsPSIjMGIwZjE0Ii8+PHRleHQgeD0iOTYiIHk9IjEyNiIgZm9udC1zaXplPSI5NiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmN2ExYyI+8J+OriI8L3RleHQ+PC9zdmc+","sizes":"192x192","type":"image/svg+xml"}]}'>
+<link rel="manifest" href='data:application/manifest+json,{"name":"Skwad","short_name":"Skwad","start_url":"./","display":"standalone","background_color":"%230b0f14","theme_color":"%230b0f14","icons":[{"src":"data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxOTIgMTkyIj48cmVjdCB3aWR0aD0iMTkyIiBoZWlnaHQ9IjE5MiIgcng9IjM4IiBmaWxsPSIjMGIwZjE0Ii8+PHRleHQgeD0iOTYiIHk9IjEyNiIgZm9udC1zaXplPSI5NiIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2ZmN2ExYyI+8J+OriI8L3RleHQ+PC9zdmc+","sizes":"192x192","type":"image/svg+xml"}]}'>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%AE%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -136,7 +136,7 @@ footer{text-align:center;font-size:11px;color:var(--dim2);margin-top:6px;line-he
 
   <div class="top">
     <div class="logo">🎮</div>
-    <div class="brand">Team Games<small>جمّع لاعيبتك</small></div>
+    <div class="brand">Skwad<small>جمّع لاعيبتك</small></div>
     <button class="me-chip" id="meChip" type="button"><span class="dot" id="netDot"></span><span id="meName">…</span><span id="meNum" style="color:var(--dim);font-weight:700"></span></button>
   </div>
 
@@ -189,12 +189,13 @@ footer{text-align:center;font-size:11px;color:var(--dim2);margin-top:6px;line-he
 
   <footer>
     شات مباشر بين اللاعيبة · الرسايل بتفضل محفوظة 12 ساعة<br>
+    <a href="skwad.apk" download style="color:inherit;text-decoration:underline">حمّل التطبيق على الأندرويد (APK)</a><br>
     <span id="footLink"></span>
   </footer>
 </div>
 <div class="toast" id="toast"></div>
 <script>
-/* ============ Team Games ============ */
+/* ============ Skwad ============ */
 const KEY = 'tgm5v9k2';
 const SB_URL = 'https://yznovxrawhxdcfexwpfl.supabase.co';
 const SB_KEY = 'sb_publishable_BX37MXG8DqY-14VCqjaYxA_PslKapFE';
@@ -699,7 +700,15 @@ function renderGroup(game){
   }
   const mbox = host.querySelector('#' + game + 'Members');
   if(mbox){
-    mbox.innerHTML = g.mem.map(id=>{
+    const seenKeys = new Set();
+    const memIds = g.mem.filter(id=>{
+      const p = S.peers[game].get(id);
+      const k = (p && p.num) ? ('n' + p.num) : ('i' + id);
+      if(seenKeys.has(k)) return false;
+      seenKeys.add(k);
+      return true;
+    });
+    mbox.innerHTML = memIds.map(id=>{
       const p = S.peers[game].get(id);
       const nm = id === me.id ? (nameFor(game) || 'انت') : (p ? p.n : 'لاعب');
       return '<span' + (id === me.id ? ' class="me"' : '') + '>' + esc(nm || 'لاعب') + '</span>';
@@ -730,6 +739,8 @@ function render(){
 function addMember(g, u){
   if(!u || !u.i) return;
   if(g.mem.indexOf(u.i) >= 0) return;
+  if(u.num && u.num === me.num && g.mem.indexOf(me.id) < 0){ g.mem.unshift(me.id); return; }
+  if(u.num && g.mem.some(id=>{ const p = S.peers.pubg.get(id); return p && p.num && p.num === u.num; })) return;
   if(g.mem.length >= PUBG_SIZE) return;
   g.mem.push(u.i);
   S.peers.pubg.set(u.i, { i:u.i, num:u.num, n:u.n, lastSeen:now(), joinedAt:now() });
@@ -889,7 +900,7 @@ function shareApp(){
   try{
     if(window.AndroidBridge && window.AndroidBridge.share){ window.AndroidBridge.share(url); return; }
   }catch(e){}
-  if(navigator.share){ navigator.share({ title:'Team Games', text:'تعالى نلعب مع بعض', url:url }).catch(()=>{}); }
+  if(navigator.share){ navigator.share({ title:'Skwad', text:'تعالى نلعب مع بعض', url:url }).catch(()=>{}); }
   else if(navigator.clipboard){ navigator.clipboard.writeText(url).then(()=>toast('اتنسخ اللينك ✅')).catch(()=>toast(url)); }
   else toast(url);
 }
