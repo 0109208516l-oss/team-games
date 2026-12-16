@@ -621,7 +621,8 @@ function groupCardHTML(game, g){
     '<button type="button" class="send" aria-label="ابعت">➤</button></div></div>' +
     '<div class="row" style="margin-top:10px">' +
     '<button class="btn small ghost" type="button" data-share="1">ابعت اللينك لصحابك</button>' +
-    '<button class="btn small danger" type="button" data-leave="1">' + (game === 'pubg' && g.ownerId === me.id ? 'اقفل الجروب' : 'سيب الجروب') + '</button></div>' +
+    '<button class="btn small danger" type="button" data-leave="1">' + (game === 'pubg' && g.ownerId === me.id ? 'اقفل الجروب' : 'سيب الجروب') + '</button>' +
+    '<button class="btn small ghost" type="button" data-report="1">بلّغ</button></div>' +
     '</div>';
 }
 
@@ -637,6 +638,13 @@ function renderGroup(game){
     input.addEventListener('keydown', e=>{ if(e.key === 'Enter'){ e.preventDefault(); sendMsg(game); } });
     host.querySelector('.send').addEventListener('click', ()=>sendMsg(game));
     host.querySelector('[data-share]').addEventListener('click', shareApp);
+    host.querySelector('[data-report]').addEventListener('click', async ()=>{
+      try{
+        const { error } = await sb.rpc('tg_report', { p_gid: g.gid, p_reason: 'user_report' });
+        if(error) throw error;
+        toast('تم التبليغ، شكراً ✅');
+      }catch(e){ toast('التبليغ مش ناجح، جرب تاني'); }
+    });
     host.querySelector('[data-leave]').addEventListener('click', ()=>{
       if(game === 'pubg'){ pubgLeave(g.gid); return; }
       S.dismissed.add(g.gid);
