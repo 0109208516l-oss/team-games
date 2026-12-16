@@ -196,7 +196,9 @@ footer{text-align:center;font-size:11px;color:var(--dim2);margin-top:6px;line-he
 <script>
 /* ============ Team Games ============ */
 const KEY = 'tgm5v9k2';
-const HOST = 'https://ntfy.sh/';
+const SB_URL = 'https://yznovxrawhxdcfexwpfl.supabase.co';
+const SB_KEY = 'sb_publishable_BX37MXG8DqY-14VCqjaYxA_PslKapFE';
+let sb = null;
 const PUBG_SIZE = 8, ML_SIZE = 5;
 const TTL = 150000, PING_MS = 70000;
 
@@ -270,63 +272,76 @@ function toast(msg, ms){
   toast._t = setTimeout(()=>t.classList.remove('show'), ms || 2600);
 }
 
-/* ---------- ntfy transport ---------- */
-async function pub(topic, obj){
-  const r = await fetch(HOST + topic, {
-    method:'POST',
-    headers:{'Content-Type':'text/plain; charset=utf-8'},
-    body: JSON.stringify(obj)
-  });
-  if(r.status === 429) throw new Error('limit');
-  if(!r.ok) throw new Error('http ' + r.status);
-  return r.json();
-}
-
-function sub(topic, handler){
-  if(S.es.has(topic)) return;
-  const es = new EventSource(HOST + topic + '/sse?since=all');
-  es.onopen = ()=>{ S.online = true; renderNet(); };
-  es.onerror = ()=>{ S.online = false; renderNet(); };
-  es.onmessage = ev => {
-    let d; try{ d = JSON.parse(ev.data); }catch(e){ return; }
-    if(d.event !== 'message') return;
-    deliver(topic, d, handler);
-  };
-  S.es.set(topic, es);
-}
-
-function deliver(topic, d, handler){
-  if(S.seen.has(d.id)) return;
-  S.seen.add(d.id);
-  if(d.time && (!S.lastTime.get(topic) || d.time > S.lastTime.get(topic))) S.lastTime.set(topic, d.time);
-  let body; try{ body = JSON.parse(d.message); }catch(e){ return; }
-  handler(topic, body, d);
-}
-
-const catchupTries = new Map();
-
-async function catchup(topic, handler){
-  const since = S.lastTime.get(topic) || 'all';
-  let ok = false;
-  try{
-    const r = await fetch(HOST + topic + '/json?poll=1&since=' + since);
-    if(r.ok){
-      const txt = await r.text();
-      txt.split('\n').forEach(line=>{
-        if(!line.trim()) return;
-        try{ const d = JSON.parse(line); if(d.event === 'message') deliver(topic, d, handler); }catch(e){}
-      });
-      ok = true;
-      catchupTries.set(topic, 0);
-      render();
-    }
-  }catch(e){}
-  if(!ok){
-    const n = (catchupTries.get(topic) || 0) + 1;
-    catchupTries.set(topic, n);
-    if(n <= 5) setTimeout(()=>catchup(topic, handler), 4000 * n);
+/* ---------- Supabase transport ---------- */
+async function initBackend(){
+  const mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+  sb = mod.createClient(SB_URL, SB_KEY, { auth:{ persistSession:true, autoRefreshToken:true } });
+  let { data:{ session } } = await sb.auth.getSession();
+  if(!session){
+    const { error } = await sb.auth.signInAnonymously();
+    if(error) throw error;
   }
+  const { data, error } = await sb.rpc('tg_profile', { p_pubg: me.names.pubg || null, p_ml: me.names.ml || null });
+  if(error) throw error;
+  if(data && data.code){ me.num = data.code; store.set('tg_num', data.code); }
+  if(data && data.pubg_name) me.names.pubg = data.pubg_name;
+  if(data && data.ml_name) me.names.ml = data.ml_name;
+  if(data && data.rank) me.rank = data.rank;
+  if(data && data.lane) me.lane = data.lane;
+
+  sb.channel('tg-events')
+    .on('postgres_changes', { event:'INSERT', schema:'public', table:'events' }, payload => {
+      if(payload && payload.new) routeEvent(payload.new);
+    })
+    .subscribe(st => { S.online = (st === 'SUBSCRIBED'); renderNet(); });
+
+  const { data: hist } = await sb.from('events')
+    .select('id,created_at,game,gid,kind,player,payload')
+    .order('id', { ascending:true }).limit(500);
+  (hist || []).forEach(routeEvent);
+  S.online = true;
+  renderNet();
+  render();
 }
+
+function routeEvent(row){
+  if(!row || !row.kind) return;
+  const at = Date.parse(row.created_at) || now();
+  const body = Object.assign({}, row.payload || {}, { k: row.kind, gid: row.gid, ts: at });
+  if(body.u && !body.u.i) body.u.i = row.player;
+  const meta = { id: String(row.id), time: Math.floor(at/1000) };
+  if(row.kind === 'm'){
+    const topic = chatTopic(row.gid);
+    if(S.seen.has(meta.id)) return;
+    S.seen.add(meta.id);
+    onChat(topic)(topic, body, meta);
+    return;
+  }
+  const game = row.game === 'ml' ? 'ml' : 'pubg';
+  const topic = lobbyTopic(game);
+  if(S.seen.has(meta.id)) return;
+  S.seen.add(meta.id);
+  (game === 'pubg' ? onPubg() : onLobby('ml'))(topic, body, meta);
+}
+
+async function pub(topic, obj){
+  const gid = obj.gid || (topic.indexOf('-c-') >= 0 ? topic.split('-c-')[1] : null);
+  const game = topic.indexOf('pubg') >= 0 ? 'pubg' : 'ml';
+  const payload = { u: obj.u };
+  if(typeof obj.x === 'string') payload.x = obj.x;
+  const { data, error } = await sb.rpc('tg_emit', { p_game:game, p_gid:gid, p_kind:obj.k, p_payload:payload });
+  if(error){
+    const m = error.message || '';
+    if(m.indexOf('slow_down') >= 0 || m.indexOf('too_many') >= 0) throw new Error('limit');
+    if(m.indexOf('one_group_only') >= 0) throw new Error('one_group_only');
+    if(m.indexOf('full') >= 0) throw new Error('full');
+    if(m.indexOf('banned') >= 0) throw new Error('banned');
+    throw new Error(m || 'server');
+  }
+  return { id: data };
+}
+
+function sub(){ /* one realtime channel feeds every topic */ }
 
 /* ---------- presence ---------- */
 function myU(game){ return { i:me.id, num:me.num, n:nameFor(game || S.game), r:me.rank, l:me.lane }; }
@@ -877,12 +892,12 @@ $('#nameSave').addEventListener('click', ()=>{
 $('#nameInput').addEventListener('keydown', e=>{ if(e.key === 'Enter'){ e.preventDefault(); $('#nameSave').click(); } });
 document.addEventListener('visibilitychange', ()=>{ if(!document.hidden){ S.lastPing = 0; ping(); } });
 
-function init(){
+async function init(){
   buildPickers();
   render();
   $('#footLink').textContent = location.host + location.pathname;
-  sub(lobbyTopic('pubg'), onPubg());
-  sub(lobbyTopic('ml'), onLobby('ml'));
+  try{ await initBackend(); }
+  catch(e){ toast('مش قادر أوصل للسيرفر — جرب تحدّث الصفحة'); }
   setInterval(()=>{ ping(); render(); }, 4000);
   setInterval(()=>{ maybeForm('ml'); }, 2500);
 
