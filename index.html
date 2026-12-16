@@ -697,6 +697,9 @@ function openName(){
 
 function shareApp(){
   const url = location.href;
+  try{
+    if(window.AndroidBridge && window.AndroidBridge.share){ window.AndroidBridge.share(url); return; }
+  }catch(e){}
   if(navigator.share){ navigator.share({ title:'Team Games', text:'تعالى نلعب مع بعض', url:url }).catch(()=>{}); }
   else if(navigator.clipboard){ navigator.clipboard.writeText(url).then(()=>toast('اتنسخ اللينك ✅')).catch(()=>toast(url)); }
   else toast(url);
