@@ -173,13 +173,13 @@ footer{text-align:center;font-size:11px;color:var(--dim2);margin-top:6px;line-he
   <div id="panel-ml" class="hidden">
     <div class="card">
       <h2>موبايل ليجندز</h2>
-      <p class="sub">اختار تصنيفك والطريق اللي بتلعبه، والجروب بيتكوّن من 5 لاعيبة بنفس المستوى وكل واحد في طريق مختلف.</p>
+      <p class="sub">اختار تصنيفك والطريق اللي بتلعبه، والجروب بيتكوّن من 4 لاعيبة بنفس المستوى وكل واحد في طريق مختلف.</p>
       <div class="pick-title">تصنيفك</div>
       <div class="ranks" id="ranks"></div>
       <div class="pick-title">الطريق اللي بتلعبه</div>
       <div class="lanes" id="lanes"></div>
       <div style="height:14px"></div>
-      <div class="counter"><b id="mlCount">0</b><i>من 5 في نفس المستوى</i></div>
+      <div class="counter"><b id="mlCount">0</b><i>من 4 في نفس المستوى</i></div>
       <div class="slots ml" id="mlSlots"></div>
       <button class="btn" id="mlJoin" type="button">ادخل الطابور</button>
       <div class="hint" id="mlHint">الطابور بيدور على نفس التصنيف الأول، ولو مفيش بيدور على أقرب تصنيف ليك.</div>
@@ -199,7 +199,7 @@ const KEY = 'tgm5v9k2';
 const SB_URL = 'https://yznovxrawhxdcfexwpfl.supabase.co';
 const SB_KEY = 'sb_publishable_BX37MXG8DqY-14VCqjaYxA_PslKapFE';
 let sb = null;
-const PUBG_SIZE = 8, ML_SIZE = 5;
+const PUBG_SIZE = 8, ML_SIZE = 4;
 const TTL = 150000, PING_MS = 70000;
 
 const RANKS = [
@@ -272,6 +272,31 @@ function toast(msg, ms){
   toast._t = setTimeout(()=>t.classList.remove('show'), ms || 2600);
 }
 
+/* ---------- device fingerprint (survives reinstall, not a new device) ---------- */
+function deviceFp(){
+  let parts;
+  try{
+    parts = [
+      navigator.userAgent || '', navigator.language || '', navigator.platform || '',
+      (screen.width + 'x' + screen.height + 'x' + screen.colorDepth),
+      String(new Date().getTimezoneOffset()),
+      String(navigator.hardwareConcurrency || 0),
+      String(navigator.deviceMemory || 0),
+      String(navigator.maxTouchPoints || 0)
+    ].join('|');
+  }catch(e){ parts = 'unknown'; }
+  let h = 2166136261;
+  for(let i=0;i<parts.length;i++){ h ^= parts.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return 'f' + (h>>>0).toString(36);
+}
+
+function showBlocked(){
+  document.body.innerHTML = '<div style="min-height:100dvh;display:grid;place-items:center;background:#0b0f14;color:#e8eef6;font-family:Tajawal,sans-serif;text-align:center;padding:24px;direction:rtl">' +
+    '<div><div style="font-size:40px;margin-bottom:12px">🚫</div>' +
+    '<div style="font-size:20px;font-weight:800;margin-bottom:8px">الحساب ده محظور</div>' +
+    '<div style="color:#8ea0b5;font-size:14px">لو ده غلط، كلّم صاحب التطبيق.</div></div></div>';
+}
+
 /* ---------- Supabase transport ---------- */
 async function initBackend(){
   const mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
@@ -281,8 +306,11 @@ async function initBackend(){
     const { error } = await sb.auth.signInAnonymously();
     if(error) throw error;
   }
-  const { data, error } = await sb.rpc('tg_profile', { p_pubg: me.names.pubg || null, p_ml: me.names.ml || null });
-  if(error) throw error;
+  const { data, error } = await sb.rpc('tg_profile', { p_pubg: me.names.pubg || null, p_ml: me.names.ml || null, p_fp: deviceFp() });
+  if(error){
+    if((error.message || '').indexOf('banned') >= 0){ showBlocked(); throw new Error('banned'); }
+    throw error;
+  }
   if(data && data.code){ me.num = data.code; store.set('tg_num', data.code); }
   if(data && data.pubg_name) me.names.pubg = data.pubg_name;
   if(data && data.ml_name) me.names.ml = data.ml_name;
@@ -423,7 +451,8 @@ function gidOf(ids){
 function fillByLane(pool, allowDup){
   const byLane = {};
   pool.forEach(p=>{ const l = p.l || 'mid'; if(!byLane[l]) byLane[l] = p; });
-  const chosen = LANES.map(l=>byLane[l.id]).filter(Boolean);
+  const chosen = LANES.map(l=>byLane[l.id]).filter(Boolean)
+    .sort((a,b)=>(a.joinedAt||0)-(b.joinedAt||0));
   if(chosen.length >= ML_SIZE) return chosen.slice(0, ML_SIZE);
   if(!allowDup) return null;
   if(chosen.length < 4) return null;
