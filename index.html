@@ -643,8 +643,9 @@ function renderMl(){
 function groupCardHTML(game, g){
   const size = game === 'pubg' ? PUBG_SIZE : ML_SIZE;
   return '<div class="card">' +
-    '<div class="group-head"><h2>جروبك جاهز 🎉</h2><span class="gid">#' + esc(g.gid) + '</span></div>' +
+    '<div class="group-head"><h2 id="' + game + 'Head">جروبك</h2><span class="gid">#' + esc(g.gid) + '</span></div>' +
     '<div class="members" id="' + game + 'Members"></div>' +
+    '<div class="ghint" id="' + game + 'Hint" style="font-size:12px;line-height:1.6;opacity:.85;margin:8px 0 2px"></div>' +
     '<div class="chat"><div class="msgs" id="' + game + 'Msgs"></div>' +
     '<div class="inputbar"><input type="text" maxlength="400" placeholder="اكتب رسالة…" enterkeyhint="send">' +
     '<button type="button" class="send" aria-label="ابعت">➤</button></div></div>' +
@@ -686,6 +687,15 @@ function renderGroup(game){
   if(S.chatTopic[game] !== topic){
     S.chatTopic[game] = topic;
     sub(topic, onChat(topic));
+  }
+  const head = host.querySelector('#' + game + 'Head');
+  const hint = host.querySelector('#' + game + 'Hint');
+  if(head || hint){
+    const need = Math.max(0, (game === 'pubg' ? PUBG_SIZE : ML_SIZE) - g.mem.length);
+    if(head) head.textContent = need ? 'جروبك اتعمل ✅' : 'جروبك كامل 🎉';
+    if(hint) hint.textContent = need
+      ? ('ناقصين ' + need + ' لاعيبة — الشات شغال من دلوقتي، ابعت الكود لصحابك واتفقوا.')
+      : 'الجروب كامل — اتفقوا على مكان النزول.';
   }
   const mbox = host.querySelector('#' + game + 'Members');
   if(mbox){
