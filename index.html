@@ -283,18 +283,29 @@ function deliver(topic, d, handler){
   handler(topic, body, d);
 }
 
+const catchupTries = new Map();
+
 async function catchup(topic, handler){
   const since = S.lastTime.get(topic) || 'all';
+  let ok = false;
   try{
     const r = await fetch(HOST + topic + '/json?poll=1&since=' + since);
-    if(!r.ok) return;
-    const txt = await r.text();
-    txt.split('\n').forEach(line=>{
-      if(!line.trim()) return;
-      try{ const d = JSON.parse(line); if(d.event === 'message') deliver(topic, d, handler); }catch(e){}
-    });
-    render();
+    if(r.ok){
+      const txt = await r.text();
+      txt.split('\n').forEach(line=>{
+        if(!line.trim()) return;
+        try{ const d = JSON.parse(line); if(d.event === 'message') deliver(topic, d, handler); }catch(e){}
+      });
+      ok = true;
+      catchupTries.set(topic, 0);
+      render();
+    }
   }catch(e){}
+  if(!ok){
+    const n = (catchupTries.get(topic) || 0) + 1;
+    catchupTries.set(topic, n);
+    if(n <= 5) setTimeout(()=>catchup(topic, handler), 4000 * n);
+  }
 }
 
 /* ---------- presence ---------- */
@@ -718,6 +729,12 @@ function init(){
   sub(lobbyTopic('ml'), onLobby('ml'));
   setInterval(()=>{ ping(); render(); }, 4000);
   setInterval(()=>{ maybeForm('pubg'); maybeForm('ml'); }, 2500);
+  setInterval(()=>{
+    ['pubg','ml'].forEach(g=>{
+      const t = lobbyTopic(g);
+      if(S.es.has(t)) catchup(t, onLobby(g));
+    });
+  }, 120000);
   if(!me.name) openName();
 }
 init();
