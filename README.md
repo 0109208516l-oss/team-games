@@ -2,7 +2,10 @@
 
 تطبيق ويب بسيط (ملف HTML واحد) بيجمّع لاعيبة ببجي في جروبات من 8، ولاعيبة موبايل ليجندز في فرق من 5 حسب التصنيف والطريق، وبيفتح شات مباشر بين كل جروب.
 
-**Live:** https://0109208516l-oss.github.io/team-games/
+**Live (ويب):** https://0109208516l-oss.github.io/team-games/
+
+**تطبيق أندرويد (APK):** https://github.com/0109208516l-oss/team-games-app/releases/download/v1/team-games.apk
+كود التطبيق (غلاف WebView + GitHub Actions يبني الـAPK): https://github.com/0109208516l-oss/team-games-app
 
 ## إزاي بيشتغل
 - كل اللاعيبة بتفتح نفس اللينك، بتكتب اسمها مرة واحدة (بتتحفظ على الموبايل)، وبعدين بتدخل الطابور.
