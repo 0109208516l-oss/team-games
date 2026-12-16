@@ -137,7 +137,7 @@ footer{text-align:center;font-size:11px;color:var(--dim2);margin-top:6px;line-he
   <div class="top">
     <div class="logo">🎮</div>
     <div class="brand">Team Games<small>جمّع لاعيبتك</small></div>
-    <button class="me-chip" id="meChip" type="button"><span class="dot" id="netDot"></span><span id="meName">…</span></button>
+    <button class="me-chip" id="meChip" type="button"><span class="dot" id="netDot"></span><span id="meName">…</span><span id="meNum" style="color:var(--dim);font-weight:700"></span></button>
   </div>
 
   <div class="seg" id="seg">
@@ -146,8 +146,8 @@ footer{text-align:center;font-size:11px;color:var(--dim2);margin-top:6px;line-he
   </div>
 
   <div class="card hidden" id="nameCard">
-    <h2>اسمك إيه؟</h2>
-    <p class="sub">ده الاسم اللي هيشوفه اللاعيبة اللي معاك في الجروب.</p>
+    <h2 id="nameTitle">اسمك إيه؟</h2>
+    <p class="sub" id="nameSub">ده الاسم اللي هيشوفه اللاعيبة اللي معاك في الجروب.</p>
     <input class="field" id="nameInput" maxlength="16" placeholder="مثلاً: عمرو" autocomplete="nickname">
     <div style="height:10px"></div>
     <button class="btn" id="nameSave" type="button">يلا نبدأ</button>
@@ -162,7 +162,11 @@ footer{text-align:center;font-size:11px;color:var(--dim2);margin-top:6px;line-he
       </div>
       <p class="sub">كل واحد بيعمل جروبه بنفسه، وأي حد يشوفه في القايمة يقدر ينضم ليه. أقصى عدد في الجروب 8.</p>
       <button class="btn" id="pubgCreate" type="button">اعمل جروب جديد ＋</button>
-      <div id="pubgList"></div>
+      <div class="row" style="margin-top:10px">
+        <input class="field" id="pubgCode" inputmode="numeric" maxlength="6" placeholder="كود صاحبك (٦ أرقام)">
+        <button class="btn small ghost" id="pubgCodeBtn" type="button" style="min-width:96px">انضم</button>
+      </div>
+      <div id="pubgList" style="margin-top:12px"></div>
     </div>
   </div>
 
@@ -226,7 +230,18 @@ const store = {
 
 let myId = store.get('tg_id', '');
 if(!myId){ myId = 'p' + Math.random().toString(36).slice(2,7) + Date.now().toString(36).slice(-4); store.set('tg_id', myId); }
-const me = { id:myId, name:store.get('tg_name',''), rank:store.get('tg_rank','epic'), lane:store.get('tg_lane','mid') };
+let myNum = store.get('tg_num', '');
+if(!myNum){ myNum = String(100000 + Math.floor(Math.random()*900000)); store.set('tg_num', myNum); }
+const oldName = store.get('tg_name','');
+const me = {
+  id:myId,
+  num:myNum,
+  names:{ pubg:store.get('tg_name_pubg', oldName || ''), ml:store.get('tg_name_ml', oldName || '') },
+  rank:store.get('tg_rank','epic'),
+  lane:store.get('tg_lane','mid')
+};
+function nameFor(g){ return me.names[g] || ''; }
+function setName(g, v){ me.names[g] = v; store.set('tg_name_' + g, v); }
 
 const S = {
   game: store.get('tg_game','pubg'),
@@ -314,19 +329,19 @@ async function catchup(topic, handler){
 }
 
 /* ---------- presence ---------- */
-function myU(){ return { i:me.id, n:me.name, r:me.rank, l:me.lane }; }
+function myU(game){ return { i:me.id, num:me.num, n:nameFor(game || S.game), r:me.rank, l:me.lane }; }
 
 function touchSelf(game){
-  S.peers[game].set(me.id, { i:me.id, n:me.name, r:me.rank, l:me.lane, lastSeen:now(), joinedAt:(S.peers[game].get(me.id)||{}).joinedAt || now() });
+  S.peers[game].set(me.id, { i:me.id, num:me.num, n:nameFor(game), r:me.rank, l:me.lane, lastSeen:now(), joinedAt:(S.peers[game].get(me.id)||{}).joinedAt || now() });
 }
 
 async function joinQueue(game){
-  if(!me.name){ openName(); return; }
+  if(!nameFor(game)){ openName(game); return; }
   S.joined[game] = true;
   touchSelf(game);
   render();
   try{
-    await pub(lobbyTopic(game), { k:'j', u:myU(), ts:now() });
+    await pub(lobbyTopic(game), { k:'j', u:myU(game), ts:now() });
     S.lastPing = now();
     toast(game === 'pubg' ? 'دخلت طابور ببجي 🔫' : 'دخلت طابور موبايل ليجندز ⚔️');
   }catch(e){ toast(e.message === 'limit' ? 'السيرفر المجاني واقف شوية، جرب بعد دقيقة' : 'مش قادر أوصل للسيرفر'); }
@@ -336,7 +351,7 @@ async function leaveQueue(game, quiet){
   S.joined[game] = false;
   S.peers[game].delete(me.id);
   render();
-  try{ await pub(lobbyTopic(game), { k:'b', u:myU(), ts:now() }); }catch(e){}
+  try{ await pub(lobbyTopic(game), { k:'b', u:myU(game), ts:now() }); }catch(e){}
   if(!quiet) toast('خرجت من الطابور');
 }
 
@@ -487,8 +502,9 @@ async function sendMsg(game){
   if(!topic) return;
   input.value = '';
   try{
-    const r = await pub(topic, { k:'m', u:{ i:me.id, n:me.name }, x:text, ts:now() });
-    pushMsg(topic, { id:r.id, name:me.name, text:text, ts:now(), mine:true });
+    const nm = nameFor(game);
+    const r = await pub(topic, { k:'m', u:{ i:me.id, num:me.num, n:nm }, x:text, ts:now() });
+    pushMsg(topic, { id:r.id, name:nm, text:text, ts:now(), mine:true });
   }catch(e){
     toast(e.message === 'limit' ? 'وصلنا حد الرسايل المجاني دلوقتي، جرب بعد شوية' : 'الرسالة مبعتتش، جرب تاني');
   }
@@ -502,7 +518,9 @@ function renderNet(){
 }
 
 function renderName(){
-  $('#meName').textContent = me.name || 'اسمك';
+  const n = nameFor(S.game);
+  $('#meName').textContent = n || 'اسمك';
+  $('#meNum').textContent = '#' + me.num;
 }
 
 function renderSeg(){
@@ -538,7 +556,7 @@ function renderPubg(){
       return '<span>' + esc(p.n || 'لاعب') + '</span>';
     }).join('');
     return '<div class="grow' + (full ? ' full' : '') + '">' +
-      '<div class="grow-top"><b>جروب ' + esc(g.ownerName || 'لاعب') + '</b><span class="cnt">' + g.mem.length + '/' + PUBG_SIZE + '</span></div>' +
+      '<div class="grow-top"><b>جروب ' + esc(g.ownerName || 'لاعب') + (g.ownerNum ? ' · ' + esc(g.ownerNum) : '') + '</b><span class="cnt">' + g.mem.length + '/' + PUBG_SIZE + '</span></div>' +
       '<div class="members">' + names + '</div>' +
       '<button class="btn small ' + (full ? 'ghost' : '') + '" type="button" data-join="' + esc(g.gid) + '"' + (full ? ' disabled' : '') + '>' + (full ? 'كامل' : 'انضم للجروب') + '</button>' +
       '</div>';
@@ -621,7 +639,7 @@ function renderGroup(game){
   if(mbox){
     mbox.innerHTML = g.mem.map(id=>{
       const p = S.peers[game].get(id);
-      const nm = id === me.id ? (me.name || 'انت') : (p ? p.n : 'لاعب');
+      const nm = id === me.id ? (nameFor(game) || 'انت') : (p ? p.n : 'لاعب');
       return '<span' + (id === me.id ? ' class="me"' : '') + '>' + esc(nm || 'لاعب') + '</span>';
     }).join('');
   }
@@ -652,7 +670,7 @@ function addMember(g, u){
   if(g.mem.indexOf(u.i) >= 0) return;
   if(g.mem.length >= PUBG_SIZE) return;
   g.mem.push(u.i);
-  S.peers.pubg.set(u.i, { i:u.i, n:u.n, lastSeen:now(), joinedAt:now() });
+  S.peers.pubg.set(u.i, { i:u.i, num:u.num, n:u.n, lastSeen:now(), joinedAt:now() });
   g.at = now();
 }
 
@@ -662,7 +680,7 @@ function onPubg(){
     const gid = ev.gid;
     if(!gid) return;
     if(ev.k === 'c'){
-      if(!S.groups.pubg.has(gid)) S.groups.pubg.set(gid, { gid:gid, mem:[], at:at, ownerId:(ev.u||{}).i, ownerName:(ev.u||{}).n, closed:false });
+      if(!S.groups.pubg.has(gid)) S.groups.pubg.set(gid, { gid:gid, mem:[], at:at, ownerId:(ev.u||{}).i, ownerName:(ev.u||{}).n, ownerNum:(ev.u||{}).num, closed:false });
       addMember(S.groups.pubg.get(gid), ev.u);
     } else if(ev.k === 'j'){
       const g = S.groups.pubg.get(gid);
@@ -696,28 +714,28 @@ function pubgGroups(){
 }
 
 async function pubgCreate(){
-  if(!me.name){ openName(); return; }
+  if(!nameFor('pubg')){ openName('pubg'); return; }
   const gid = Math.random().toString(36).slice(2,8);
-  S.groups.pubg.set(gid, { gid:gid, mem:[me.id], at:now(), ownerId:me.id, ownerName:me.name, closed:false });
-  S.peers.pubg.set(me.id, { i:me.id, n:me.name, lastSeen:now(), joinedAt:now() });
+  S.groups.pubg.set(gid, { gid:gid, mem:[me.id], at:now(), ownerId:me.id, ownerName:nameFor('pubg'), ownerNum:me.num, closed:false });
+  S.peers.pubg.set(me.id, { i:me.id, num:me.num, n:nameFor('pubg'), lastSeen:now(), joinedAt:now() });
   groupBuilt.pubg = null;
   render();
   try{
-    await pub(lobbyTopic('pubg'), { k:'c', gid:gid, u:myU(), ts:now() });
+    await pub(lobbyTopic('pubg'), { k:'c', gid:gid, u:myU('pubg'), ts:now() });
     toast('الجروب اتعمل ✅ ابعت اللينك لصحابك');
   }catch(e){ toast(e.message === 'limit' ? 'السيرفر المجاني واقف شوية، جرب بعد دقيقة' : 'مش قادر أوصل للسيرفر'); }
 }
 
 async function pubgJoin(gid){
-  if(!me.name){ openName(); return; }
+  if(!nameFor('pubg')){ openName('pubg'); return; }
   const g = S.groups.pubg.get(gid);
   if(!g) return;
   if(g.mem.length >= PUBG_SIZE){ toast('الجروب كامل'); return; }
-  addMember(g, myU());
+  addMember(g, myU('pubg'));
   groupBuilt.pubg = null;
   render();
   try{
-    await pub(lobbyTopic('pubg'), { k:'j', gid:gid, u:myU(), ts:now() });
+    await pub(lobbyTopic('pubg'), { k:'j', gid:gid, u:myU('pubg'), ts:now() });
     toast('دخلت الجروب ✅');
   }catch(e){ toast('مش قادر أوصل للسيرفر'); }
 }
@@ -734,7 +752,7 @@ async function pubgLeave(gid){
   S.chatTopic.pubg = null;
   render();
   try{
-    await pub(lobbyTopic('pubg'), owner ? { k:'x', gid:gid, u:myU(), ts:now() } : { k:'l', gid:gid, u:myU(), ts:now() });
+    await pub(lobbyTopic('pubg'), owner ? { k:'x', gid:gid, u:myU('pubg'), ts:now() } : { k:'l', gid:gid, u:myU('pubg'), ts:now() });
   }catch(e){}
   toast(owner ? 'قفلت الجروب' : 'سيبت الجروب');
 }
@@ -753,7 +771,7 @@ function onLobby(game){
       S.peers[game].delete(ev.u.i);
     } else if(ev.u.i !== me.id){
       const prev = S.peers[game].get(ev.u.i);
-      S.peers[game].set(ev.u.i, { i:ev.u.i, n:ev.u.n, r:ev.u.r, l:ev.u.l, lastSeen:now(), joinedAt:(prev && prev.joinedAt) || at });
+      S.peers[game].set(ev.u.i, { i:ev.u.i, num:ev.u.num, n:ev.u.n, r:ev.u.r, l:ev.u.l, lastSeen:now(), joinedAt:(prev && prev.joinedAt) || at });
     } else {
       touchSelf(game);
     }
@@ -764,7 +782,7 @@ function onLobby(game){
 function republish(game){
   if(!S.joined[game]) return;
   touchSelf(game);
-  pub(lobbyTopic(game), { k:'j', u:myU(), ts:now() }).catch(()=>{});
+  pub(lobbyTopic(game), { k:'j', u:myU(game), ts:now() }).catch(()=>{});
 }
 
 /* ---------- ui ---------- */
@@ -794,9 +812,13 @@ function buildPickers(){
   syncPickers();
 }
 
-function openName(){
+function openName(game){
+  const g = game || S.game;
+  $('#nameTitle').textContent = g === 'pubg' ? 'اسمك في ببجي' : 'اسمك في موبايل ليجندز';
+  $('#nameSub').textContent = 'الاسم ده بيخص ' + (g === 'pubg' ? 'ببجي' : 'موبايل ليجندز') + ' بس، وكودك ' + me.num + ' هو اللي بيعرف بيه صحابك عليك.';
   $('#nameCard').classList.remove('hidden');
-  $('#nameInput').value = me.name || '';
+  $('#nameCard').dataset.game = g;
+  $('#nameInput').value = nameFor(g);
   setTimeout(()=>{ try{ $('#nameInput').focus(); }catch(e){} }, 150);
 }
 
@@ -816,19 +838,41 @@ $('#seg').addEventListener('click', e=>{
   S.game = b.dataset.g; store.set('tg_game', S.game); render();
 });
 $('#pubgCreate').addEventListener('click', ()=>{ pubgCreate(); });
+$('#pubgCodeBtn').addEventListener('click', ()=>{
+  const code = ($('#pubgCode').value || '').replace(/[^0-9]/g,'').trim();
+  if(code.length < 4){ toast('اكتب كود اللاعب (٦ أرقام)'); return; }
+  let found = null;
+  for(const g of S.groups.pubg.values()){
+    if(g.closed) continue;
+    if(g.ownerNum === code || g.ownerId === code){ found = g; break; }
+  }
+  if(!found){
+    const p = [...S.peers.pubg.values()].find(x=>x.num === code);
+    if(p){
+      for(const g of S.groups.pubg.values()){
+        if(!g.closed && g.mem.indexOf(p.i) >= 0){ found = g; break; }
+      }
+    }
+  }
+  if(!found){ toast('مفيش جروب بكود اللاعب ده — اتأكد إنه فاتح جروبه'); return; }
+  $('#pubgCode').value = '';
+  pubgJoin(found.gid);
+});
+$('#pubgCode').addEventListener('keydown', e=>{ if(e.key === 'Enter'){ e.preventDefault(); $('#pubgCodeBtn').click(); } });
 $('#pubgList').addEventListener('click', e=>{
   const b = e.target.closest('button[data-join]');
   if(b && !b.disabled) pubgJoin(b.dataset.join);
 });
 $('#mlJoin').addEventListener('click', ()=>{ S.joined.ml ? leaveQueue('ml') : joinQueue('ml'); });
-$('#meChip').addEventListener('click', openName);
+$('#meChip').addEventListener('click', ()=>openName(S.game));
 $('#nameSave').addEventListener('click', ()=>{
   const v = $('#nameInput').value.trim().slice(0,16);
   if(v.length < 2){ toast('اكتب اسم حرفين على الأقل'); return; }
-  me.name = v; store.set('tg_name', v);
+  const g = $('#nameCard').dataset.game || S.game;
+  setName(g, v);
   $('#nameCard').classList.add('hidden');
   render();
-  republish('ml');
+  republish(g);
 });
 $('#nameInput').addEventListener('keydown', e=>{ if(e.key === 'Enter'){ e.preventDefault(); $('#nameSave').click(); } });
 document.addEventListener('visibilitychange', ()=>{ if(!document.hidden){ S.lastPing = 0; ping(); } });
@@ -842,7 +886,7 @@ function init(){
   setInterval(()=>{ ping(); render(); }, 4000);
   setInterval(()=>{ maybeForm('ml'); }, 2500);
 
-  if(!me.name) openName();
+  if(!nameFor(S.game)) openName(S.game);
 }
 init();
 </script>
