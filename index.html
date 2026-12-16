@@ -729,7 +729,7 @@ function init(){
   sub(lobbyTopic('ml'), onLobby('ml'));
   setInterval(()=>{ ping(); render(); }, 4000);
   setInterval(()=>{ maybeForm('pubg'); maybeForm('ml'); }, 2500);
-  setInterval(()=>{ if(!S.seen.size) location.reload(); }, 45000);
+
   if(!me.name) openName();
 }
 init();
