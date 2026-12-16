@@ -308,6 +308,7 @@ function routeEvent(row){
   if(!row || !row.kind) return;
   const at = Date.parse(row.created_at) || now();
   const body = Object.assign({}, row.payload || {}, { k: row.kind, gid: row.gid, ts: at });
+  if(body.u && !body.u.i) body.u.i = row.player;
   const meta = { id: String(row.id), time: Math.floor(at/1000) };
   if(row.kind === 'm'){
     const topic = chatTopic(row.gid);
