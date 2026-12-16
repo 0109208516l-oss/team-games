@@ -511,7 +511,7 @@ function maybeForm(game){
 function onChat(topic){
   return (t, ev, d)=>{
     if(ev.k !== 'm' || typeof ev.x !== 'string' || !ev.x.trim()) return;
-    pushMsg(topic, { id:d.id, name:(ev.u && ev.u.n) || 'لاعب', text:ev.x, ts:ev.ts || (d.time*1000) || now(), mine: !!(ev.u && ev.u.i === me.id) });
+    pushMsg(topic, { id:d.id, name:(ev.u && ev.u.n) || 'لاعب', num:(ev.u && ev.u.num) || '', text:ev.x, ts:ev.ts || (d.time*1000) || now(), mine: !!(ev.u && ev.u.i === me.id) });
   };
 }
 
@@ -531,7 +531,8 @@ function esc(s){
 function msgHTML(m){
   const t = new Date(m.ts);
   const hh = String(t.getHours()).padStart(2,'0') + ':' + String(t.getMinutes()).padStart(2,'0');
-  return '<div class="msg' + (m.mine ? ' mine' : '') + '">' +
+  return '<div class="msg' + (m.mine ? ' mine' : '') + '" data-mid="' + esc(m.id || '') + '" data-num="' + esc(m.num || '') +
+    '" data-nm="' + esc(m.name || '') + '" data-txt="' + esc(String(m.text || '').slice(0, 300)) + '" data-mine="' + (m.mine ? '1' : '0') + '">' +
     (m.mine ? '' : '<span class="nm">' + esc(m.name) + '</span>') +
     esc(m.text).replace(/\n/g,'<br>') +
     '<span class="tm">' + hh + '</span></div>';
@@ -671,7 +672,7 @@ function renderGroup(game){
     host.querySelector('[data-share]').addEventListener('click', shareApp);
     host.querySelector('[data-report]').addEventListener('click', async ()=>{
       try{
-        const { error } = await sb.rpc('tg_report', { p_gid: g.gid, p_reason: 'user_report' });
+        const { error } = await sb.rpc('tg_report', { p_gid: g.gid, p_reason: 'group' });
         if(error) throw error;
         toast('تم التبليغ، شكراً ✅');
       }catch(e){ toast('التبليغ مش ناجح، جرب تاني'); }
@@ -717,6 +718,39 @@ function renderGroup(game){
   renderMsgs(game);
 }
 
+function reportMsg(game, el){
+  if(!el) return;
+  if(el.dataset.mine === '1'){ toast('دي رسالتك'); return; }
+  const g = myGroup(game);
+  if(!g){ toast('الجروب مش موجود'); return; }
+  let sel = '';
+  try{ sel = String(window.getSelection ? window.getSelection() : '').trim(); }catch(e){ sel = ''; }
+  const msg = sel || el.dataset.txt || '';
+  const nm = el.dataset.nm || 'لاعب';
+  if(!confirm('تبلّغ عن الرسالة دي؟\n\n«' + msg.slice(0,120) + '»\nمن: ' + nm)) return;
+  sb.rpc('tg_report', { p_gid: g.gid, p_reason: sel ? 'word' : 'message', p_msg: msg, p_msg_id: el.dataset.mid || '', p_target: el.dataset.num || '' })
+    .then(r=>{ if(r.error) throw r.error; toast('تم التبليغ ✅ الإدارة هتشوف الرسالة'); })
+    .catch(()=>toast('التبليغ مش ناجح، جرب تاني'));
+}
+
+function bindMsgReport(box, game){
+  if(!box || box.dataset.bound === '1') return;
+  box.dataset.bound = '1';
+  let timer = null;
+  const clear = ()=>{ if(timer){ clearTimeout(timer); timer = null; } };
+  box.addEventListener('pointerdown', e=>{
+    const el = e.target.closest('.msg');
+    if(!el) return;
+    clear();
+    timer = setTimeout(()=>{ timer = null; reportMsg(game, el); }, 550);
+  });
+  ['pointerup','pointermove','pointercancel','scroll'].forEach(ev=>box.addEventListener(ev, clear, true));
+  box.addEventListener('contextmenu', e=>{
+    const el = e.target.closest('.msg');
+    if(el){ e.preventDefault(); clear(); reportMsg(game, el); }
+  });
+}
+
 function renderMsgs(game){
   const topic = S.chatTopic[game];
   const box = document.querySelector('#' + game + 'Msgs');
@@ -724,6 +758,7 @@ function renderMsgs(game){
   const arr = S.msgs.get(topic) || [];
   if(box.dataset.sig === topic + ':' + arr.length) return;
   box.dataset.sig = topic + ':' + arr.length;
+  bindMsgReport(box, game);
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 90;
   box.innerHTML = arr.length ? arr.map(msgHTML).join('') : '<div class="empty">لسه مفيش رسايل… ابدأ انت 👋</div>';
   if(nearBottom || arr.length < 3) box.scrollTop = box.scrollHeight;
