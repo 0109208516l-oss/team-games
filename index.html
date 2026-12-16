@@ -148,7 +148,7 @@ footer{text-align:center;font-size:11px;color:var(--dim2);margin-top:6px;line-he
   <div class="card hidden" id="nameCard">
     <h2 id="nameTitle">اسمك إيه؟</h2>
     <p class="sub" id="nameSub">ده الاسم اللي هيشوفه اللاعيبة اللي معاك في الجروب.</p>
-    <input class="field" id="nameInput" maxlength="16" placeholder="مثلاً: عمرو" autocomplete="nickname">
+    <input class="field" id="nameInput" maxlength="20" placeholder="مثلاً: AMR_YT" autocomplete="nickname">
     <div style="height:10px"></div>
     <button class="btn" id="nameSave" type="button">يلا نبدأ</button>
   </div>
@@ -814,8 +814,8 @@ function buildPickers(){
 
 function openName(game){
   const g = game || S.game;
-  $('#nameTitle').textContent = g === 'pubg' ? 'اسمك في ببجي' : 'اسمك في موبايل ليجندز';
-  $('#nameSub').textContent = 'الاسم ده بيخص ' + (g === 'pubg' ? 'ببجي' : 'موبايل ليجندز') + ' بس، وكودك ' + me.num + ' هو اللي بيعرف بيه صحابك عليك.';
+  $('#nameTitle').textContent = g === 'pubg' ? 'اسمك داخل ببجي' : 'اسمك داخل موبايل ليجندز';
+  $('#nameSub').textContent = 'اكتب اسمك اللي بتظهر بيه جوه اللعبة بالظبط — ده اللي هيشوفه اللاعبين. كودك ' + me.num + ' هو اللي بيعرفوا بيه عليك.';
   $('#nameCard').classList.remove('hidden');
   $('#nameCard').dataset.game = g;
   $('#nameInput').value = nameFor(g);
@@ -866,7 +866,7 @@ $('#pubgList').addEventListener('click', e=>{
 $('#mlJoin').addEventListener('click', ()=>{ S.joined.ml ? leaveQueue('ml') : joinQueue('ml'); });
 $('#meChip').addEventListener('click', ()=>openName(S.game));
 $('#nameSave').addEventListener('click', ()=>{
-  const v = $('#nameInput').value.trim().slice(0,16);
+  const v = $('#nameInput').value.trim().slice(0,20);
   if(v.length < 2){ toast('اكتب اسم حرفين على الأقل'); return; }
   const g = $('#nameCard').dataset.game || S.game;
   setName(g, v);
