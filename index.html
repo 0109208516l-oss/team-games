@@ -264,8 +264,8 @@ async function pub(topic, obj){
 
 function sub(topic, handler){
   if(S.es.has(topic)) return;
-  const es = new EventSource(HOST + topic + '/sse');
-  es.onopen = ()=>{ S.online = true; renderNet(); catchup(topic, handler); };
+  const es = new EventSource(HOST + topic + '/sse?since=all');
+  es.onopen = ()=>{ S.online = true; renderNet(); };
   es.onerror = ()=>{ S.online = false; renderNet(); };
   es.onmessage = ev => {
     let d; try{ d = JSON.parse(ev.data); }catch(e){ return; }
@@ -729,12 +729,7 @@ function init(){
   sub(lobbyTopic('ml'), onLobby('ml'));
   setInterval(()=>{ ping(); render(); }, 4000);
   setInterval(()=>{ maybeForm('pubg'); maybeForm('ml'); }, 2500);
-  setInterval(()=>{
-    ['pubg','ml'].forEach(g=>{
-      const t = lobbyTopic(g);
-      if(S.es.has(t)) catchup(t, onLobby(g));
-    });
-  }, 120000);
+  setInterval(()=>{ if(!S.seen.size) location.reload(); }, 45000);
   if(!me.name) openName();
 }
 init();
