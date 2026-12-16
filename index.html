@@ -85,6 +85,7 @@ body{min-height:100dvh;background:
 .lanes{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .lanes button{padding:11px 4px;font-size:11.5px;display:flex;flex-direction:column;gap:3px;align-items:center}
 .ranks button.sel,.lanes button.sel{border-color:var(--accent);background:linear-gradient(160deg,rgba(249,168,37,.18),rgba(249,168,37,.05));color:#fff}
+#app[data-game="ml"]{--accent:var(--ml);--accent2:var(--ml2)}
 [data-game="ml"] .ranks button.sel,[data-game="ml"] .lanes button.sel{
   border-color:var(--ml);background:linear-gradient(160deg,rgba(61,139,255,.20),rgba(61,139,255,.05))}
 /* group card */
@@ -233,7 +234,8 @@ const S = {
   lastTime: new Map(),
   es: new Map(),
   online: false,
-  lastPing: 0
+  lastPing: 0,
+  dismissed: new Set()
 };
 
 const lobbyTopic = g => 'tg-' + KEY + '-' + g;
@@ -334,9 +336,13 @@ function ping(){
 }
 
 /* ---------- pool ---------- */
+const GROUP_TTL = 3*60*60*1000;
+
+function freshGroup(g){ return now() - (g.at || 0) < GROUP_TTL; }
+
 function groupedIds(game){
   const s = new Set();
-  for(const g of S.groups[game].values()) g.mem.forEach(id=>s.add(id));
+  for(const g of S.groups[game].values()){ if(freshGroup(g)) g.mem.forEach(id=>s.add(id)); }
   return s;
 }
 
@@ -354,6 +360,8 @@ function waiters(game){
 
 function myGroup(game){
   for(const g of S.groups[game].values()){
+    if(!freshGroup(g)) continue;
+    if(S.dismissed.has(g.gid)) continue;
     if(g.mem.indexOf(me.id) >= 0) return g;
   }
   return null;
@@ -503,10 +511,13 @@ function renderPubg(){
       : '<div class="av" style="opacity:.3">＋</div>';
     slots.appendChild(el);
   }
-  const inQ = S.joined.pubg && !myGroup('pubg');
+  const grp = myGroup('pubg');
+  if(grp && S.joined.pubg) S.joined.pubg = false;
+  const inQ = S.joined.pubg;
   const btn = $('#pubgJoin');
-  btn.textContent = inQ ? 'اخرج من الطابور' : 'ادخل الطابور';
-  btn.classList.toggle('ghost', inQ);
+  btn.textContent = grp ? 'انت في جروب ✅' : (inQ ? 'اخرج من الطابور' : 'ادخل الطابور');
+  btn.disabled = !!grp;
+  btn.classList.toggle('ghost', inQ || !!grp);
   const pill = $('#pubgPill');
   pill.textContent = S.online ? (pool.length ? 'مستنيين ' + (PUBG_SIZE - pool.length) + ' كمان' : 'السيرفر شغال') : 'بيتصل…';
   pill.className = 'pill' + (S.online ? ' live' : '');
@@ -531,10 +542,13 @@ function renderMl(){
       '<div class="lane-tag">' + l.n + '</div></div>';
     slots.appendChild(el);
   });
-  const inQ = S.joined.ml && !myGroup('ml');
+  const grp = myGroup('ml');
+  if(grp && S.joined.ml) S.joined.ml = false;
+  const inQ = S.joined.ml;
   const btn = $('#mlJoin');
-  btn.textContent = inQ ? 'اخرج من الطابور' : 'ادخل الطابور';
-  btn.classList.toggle('ghost', inQ);
+  btn.textContent = grp ? 'انت في جروب ✅' : (inQ ? 'اخرج من الطابور' : 'ادخل الطابور');
+  btn.disabled = !!grp;
+  btn.classList.toggle('ghost', inQ || !!grp);
   const pill = $('#mlPill');
   const missing = LANES.filter(l=>!byLane[l.id]).map(l=>l.n);
   $('#mlHint').textContent = near.length
@@ -570,6 +584,9 @@ function renderGroup(game){
     host.querySelector('[data-share]').addEventListener('click', shareApp);
     host.querySelector('[data-leave]').addEventListener('click', ()=>{
       S.dismissed.add(g.gid);
+      g.mem = g.mem.filter(id=>id !== me.id);
+      groupBuilt[game] = null;
+      S.chatTopic[game] = null;
       leaveQueue(game);
     });
   }
@@ -636,7 +653,6 @@ function republish(game){
 
 /* ---------- ui ---------- */
 const groupBuilt = { pubg:null, ml:null };
-S.dismissed = new Set();
 
 function syncPickers(){
   document.querySelectorAll('#ranks button').forEach(b=>b.classList.toggle('sel', b.dataset.rank === me.rank));
